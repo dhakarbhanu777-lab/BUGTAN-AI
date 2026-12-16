@@ -94,11 +94,18 @@ export async function onRequest(context) {
     );
 
     if (!result.ok) {
-      return Response.json(
-        { error: "AI service temporarily unavailable" },
-        { status: 502 }
-      );
-    }
+  const errorText = await result.text();
+
+  console.error("OpenRouter Error:", result.status, errorText);
+
+  return Response.json(
+    {
+      error: "OpenRouter Error",
+      status: result.status
+    },
+    { status: 502 }
+  );
+}
 
     const data = await result.json();
 
