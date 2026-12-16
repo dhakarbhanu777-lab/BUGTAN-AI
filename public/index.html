@@ -237,7 +237,7 @@ form.addEventListener("submit",async(e)=>{
  send.disabled = true;
 
  const loading = addMessage(
-  "सोच रहा हूँ...",
+  "Thinking...",
   "ai"
  );
 
@@ -254,7 +254,21 @@ form.addEventListener("submit",async(e)=>{
    })
   });
 
-  const data = await res.json();
+  const responseText = await res.text();
+
+let data;
+
+try {
+  data = JSON.parse(responseText);
+} catch {
+  throw new Error(
+    "Server ने खाली या गलत JSON भेजा। HTTP Status: " + res.status
+  );
+}
+
+if (!res.ok) {
+  throw new Error(data.error || "Request failed");
+}
 
   if(!res.ok){
    throw new Error(data.error || "Request failed");
