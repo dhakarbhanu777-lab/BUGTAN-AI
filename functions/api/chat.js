@@ -1,3 +1,4 @@
+
 export async function onRequest(context) {
   const { request, env } = context;
 
@@ -16,19 +17,55 @@ export async function onRequest(context) {
   }
 
   try {
-    const body = await request.json();
-    const message = body.message;
+    let body;
 
-    if (typeof message !== "string" || !message.trim()) {
+    try {
+      body = await request.json();
+    } catch {
       return Response.json(
-        { error: "Message is required" },
+        { error: "Invalid JSON" },
         { status: 400 }
       );
     }
 
-    if (message.length > 4000) {
+    let messages = [];
+
+    if (Array.isArray(body.messages)) {
+      if (body.messages.length > 20) {
+        return Response.json(
+          { error: "Too many messages" },
+          { status: 400 }
+        );
+      }
+
+      messages = body.messages.map(item => {
+        if (
+          !item ||
+          !["user", "assistant"].includes(item.role) ||
+          typeof item.content !== "string" ||
+          !item.content.trim() ||
+          item.content.length > 4000
+        ) {
+          throw new Error("INVALID_MESSAGES");
+        }
+
+        return {
+          role: item.role,
+          content: item.content.trim()
+        };
+      });
+
+    } else if (
+      typeof body.message === "string" &&
+      body.message.trim()
+    ) {
+      messages = [{
+        role: "user",
+        content: body.message.trim()
+      }];
+    } else {
       return Response.json(
-        { error: "Message too long" },
+        { error: "Message is required" },
         { status: 400 }
       );
     }
@@ -46,37 +83,52 @@ export async function onRequest(context) {
           messages: [
             {
               role: "system",
-              content: "You are BUGTAN AI, a helpful assistant. Reply in the user's language."
+              content:
+                "You are BUGTAN AI, an intelligent and helpful AI assistant. Reply in the user's language. Be accurate, friendly and clear."
             },
-            { role: "user", content: message }
+            ...messages
           ]
-        })
+        }),
+        signal: AbortSignal.timeout(30000)
       }
     );
 
-    const data = await result.json();
-
     if (!result.ok) {
       return Response.json(
-        { error: "AI service error" },
+        { error: "AI service temporarily unavailable" },
         { status: 502 }
       );
     }
 
-    const reply = data.choices?.[0]?.message?.content;
+    const data = await result.json();
 
-    if (!reply) {
+    const reply =
+      data.choices?.[0]?.message?.content;
+
+    if (
+      typeof reply !== "string" ||
+      !reply.trim()
+    ) {
       return Response.json(
-        { error: "No AI response" },
+        { error: "No AI response received" },
         { status: 502 }
       );
     }
 
-    return Response.json({ reply });
+    return Response.json({
+      reply: reply.trim()
+    });
 
-  } catch {
+  } catch (error) {
+    if (error.message === "INVALID_MESSAGES") {
+      return Response.json(
+        { error: "Invalid chat messages" },
+        { status: 400 }
+      );
+    }
+
     return Response.json(
-      { error: "Server error" },
+      { error: "Server error or request timeout" },
       { status: 500 }
     );
   }
