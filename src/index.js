@@ -118,11 +118,30 @@ async function handleChat(request, env) {
     );
   }
 
+  const contentType = providerResponse.headers.get("content-type") || "unknown";
+  let providerText;
+
+  try {
+    providerText = await providerResponse.text();
+  } catch {
+    return json({ error: "Could not read AI provider response" }, 502);
+  }
+
   let data;
   try {
-    data = await providerResponse.json();
+    data = JSON.parse(providerText);
   } catch {
-    return json({ error: "AI provider returned invalid JSON" }, 502);
+    console.error(
+      "OpenRouter returned a non-JSON success response:",
+      "HTTP", providerResponse.status,
+      "content-type", contentType,
+      "body-length", providerText.length
+    );
+    return json({
+      error: "OpenRouter returned a non-JSON response. Please retry; if it continues, check the OpenRouter activity log.",
+      providerStatus: providerResponse.status,
+      providerContentType: contentType
+    }, 502);
   }
 
   const reply = data?.choices?.[0]?.message?.content;
