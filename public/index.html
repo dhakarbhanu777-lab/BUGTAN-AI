@@ -12,25 +12,41 @@ body{margin:0;background:#090611;color:#fff;font-family:Arial,sans-serif}
 header{padding:16px;background:#160d28;border-bottom:1px solid #39205c;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 h2{margin:0;color:#bd83ff}
 .header-actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
-button{padding:12px 15px;border:0;border-radius:10px;background:#914bdb;color:#fff;font-weight:bold;cursor:pointer}
+button{padding:11px 14px;border:0;border-radius:10px;background:#914bdb;color:#fff;font-weight:bold;cursor:pointer}
 button:disabled{opacity:.55;cursor:not-allowed}
 .mode-btn{background:#302044;border:1px solid #68409a}
 .mode-btn.active{background:#914bdb;border-color:#c49af0}
-#newChat{background:#39205c}
-main{max-width:800px;margin:auto;padding:15px}
-#chat{height:65vh;min-height:260px;overflow-y:auto;padding:12px}
+#newChat,#historyToggle{background:#39205c}
+main{max-width:900px;margin:auto;padding:15px}
+#chat{height:62vh;min-height:250px;overflow-y:auto;padding:12px}
 .msg{padding:13px 16px;margin:12px 0;border-radius:14px;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
 .user{background:#54259a;margin-left:auto}
 .ai{background:#211631;margin-right:auto}
 .error{color:#ffaaaa}
 .generated-image{padding:8px;max-width:95%;width:fit-content}
 .generated-image img{display:block;max-width:100%;height:auto;max-height:70vh;border-radius:12px}
+.image-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+.image-actions button,.gallery-card button{background:#39205c;padding:8px 11px;font-size:13px}
 form{display:flex;gap:8px}
 input{flex:1;min-width:0;padding:15px;border-radius:12px;border:1px solid #68409a;background:#170f25;color:white;font-size:16px}
-input:focus{outline:2px solid #914bdb}
+input:focus,select:focus{outline:2px solid #914bdb}
 #status{color:#b9a7ca;font-size:12px;padding:8px 12px}
 #imageInfo{padding:10px 12px;background:#211631;border:1px solid #68409a;border-radius:10px;color:#e1d5ee;font-size:13px;line-height:1.4;margin-bottom:10px}
-@media(max-width:500px){header{padding:13px}h2{font-size:19px}.header-actions{width:100%}.header-actions button{flex:1;padding:10px 8px}#chat{height:65vh}.msg{max-width:95%}form button{padding:11px 13px}}
+#imageControls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+#imageControls label{font-size:13px;color:#d7c6e8}
+select{padding:10px 12px;border-radius:9px;border:1px solid #68409a;background:#170f25;color:#fff;min-width:180px}
+#imageHistoryPanel{margin:12px 0;padding:14px;background:#160d28;border:1px solid #68409a;border-radius:14px}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.panel-head h3{margin:0;color:#d9baff;font-size:17px}
+.panel-head button{background:#39205c;font-size:12px;padding:8px 10px}
+#imageGallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.gallery-card{min-width:0;background:#211631;padding:8px;border-radius:10px}
+.gallery-card img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:7px;display:block}
+.gallery-card p{font-size:12px;line-height:1.35;max-height:3.9em;overflow:hidden;overflow-wrap:anywhere;color:#e9def4}
+.gallery-card small{font-size:10px;color:#b9a7ca}
+.empty-gallery{font-size:13px;color:#b9a7ca}
+[hidden]{display:none!important}
+@media(max-width:500px){header{padding:13px}h2{font-size:19px}.header-actions{width:100%}.header-actions button{flex:1;padding:10px 7px;font-size:12px}#chat{height:60vh}.msg{max-width:95%}form button{padding:11px 13px}#imageGallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -39,11 +55,34 @@ input:focus{outline:2px solid #914bdb}
  <div class="header-actions">
   <button id="chatMode" class="mode-btn active" type="button" aria-pressed="true">Chat</button>
   <button id="imageMode" class="mode-btn" type="button" aria-pressed="false">Image बनाएं</button>
+  <button id="historyToggle" type="button">Image History</button>
   <button id="newChat" type="button">+ New Chat</button>
  </div>
 </header>
 <main>
  <div id="imageInfo">Image mode में Cloudflare Workers AI का FLUX.1 schnell मॉडल इस्तेमाल होगा। Free plan की रोज़ की सीमा लागू है।</div>
+ <div id="imageControls" hidden>
+  <label for="imageStyle">Art Style:</label>
+  <select id="imageStyle">
+   <option value="realistic">Realistic / फोटो जैसा</option>
+   <option value="anime">Anime</option>
+   <option value="3d">3D Render</option>
+   <option value="watercolor">Watercolor</option>
+   <option value="cyberpunk">Cyberpunk Neon</option>
+   <option value="pixel">Pixel Art</option>
+   <option value="digital">Digital Illustration</option>
+  </select>
+ </div>
+ <section id="imageHistoryPanel" hidden aria-label="Image History">
+  <div class="panel-head">
+   <h3>तुम्हारी बनाई हुई तस्वीरें</h3>
+   <div class="header-actions">
+    <button id="clearImageHistory" type="button">History साफ़ करें</button>
+    <button id="closeImageHistory" type="button">बंद करें</button>
+   </div>
+  </div>
+  <div id="imageGallery"><p class="empty-gallery">History लोड हो रही है...</p></div>
+ </section>
  <div id="chat" aria-live="polite"></div>
  <div id="status">Chat History इसी Browser में सेव होती है।</div>
  <form id="form">
@@ -63,8 +102,19 @@ const statusText = document.getElementById("status");
 const imageInfo = document.getElementById("imageInfo");
 const chatMode = document.getElementById("chatMode");
 const imageMode = document.getElementById("imageMode");
+const imageControls = document.getElementById("imageControls");
+const imageStyle = document.getElementById("imageStyle");
+const historyToggle = document.getElementById("historyToggle");
+const imageHistoryPanel = document.getElementById("imageHistoryPanel");
+const imageGallery = document.getElementById("imageGallery");
+const clearImageHistory = document.getElementById("clearImageHistory");
+const closeImageHistory = document.getElementById("closeImageHistory");
 
 const STORAGE_KEY = "bugtan_ai_history_v1";
+const IMAGE_DB_NAME = "bugtan_ai_image_history";
+const IMAGE_STORE = "images";
+const MAX_SAVED_IMAGES = 10;
+
 let history = [];
 let busy = false;
 let mode = "chat";
@@ -73,7 +123,7 @@ function saveHistory() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(-20)));
   } catch (error) {
-    statusText.textContent = "Browser storage उपलब्ध नहीं है; History सेव नहीं हुई।";
+    statusText.textContent = "Browser storage उपलब्ध नहीं है; Chat History सेव नहीं हुई।";
   }
 }
 
@@ -86,14 +136,129 @@ function addMessage(text, type) {
   return div;
 }
 
-function addGeneratedImage(parent, source, prompt) {
+function openImageDB() {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) {
+      reject(new Error("इस Browser में Image History storage उपलब्ध नहीं है।"));
+      return;
+    }
+
+    const request = indexedDB.open(IMAGE_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(IMAGE_STORE)) {
+        db.createObjectStore(IMAGE_STORE, { keyPath: "id" });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("Image History database नहीं खुली।"));
+  });
+}
+
+async function saveImageRecord(record) {
+  const db = await openImageDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IMAGE_STORE, "readwrite");
+    const store = tx.objectStore(IMAGE_STORE);
+    store.put(record);
+
+    const getAll = store.getAll();
+    getAll.onsuccess = () => {
+      const records = getAll.result || [];
+      records.sort((a, b) => b.createdAt - a.createdAt);
+      for (const oldRecord of records.slice(MAX_SAVED_IMAGES)) {
+        store.delete(oldRecord.id);
+      }
+    };
+
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => {
+      const error = tx.error || new Error("Image History सेव नहीं हो सकी।");
+      db.close();
+      reject(error);
+    };
+    tx.onabort = () => {
+      const error = tx.error || new Error("Image History सेव नहीं हो सकी।");
+      db.close();
+      reject(error);
+    };
+  });
+}
+
+async function getImageRecords() {
+  const db = await openImageDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IMAGE_STORE, "readonly");
+    const request = tx.objectStore(IMAGE_STORE).getAll();
+    let records = [];
+    request.onsuccess = () => {
+      records = request.result || [];
+    };
+    tx.oncomplete = () => {
+      db.close();
+      records.sort((a, b) => b.createdAt - a.createdAt);
+      resolve(records);
+    };
+    tx.onerror = () => {
+      const error = tx.error || new Error("Image History नहीं पढ़ी जा सकी।");
+      db.close();
+      reject(error);
+    };
+  });
+}
+
+async function removeAllImageRecords() {
+  const db = await openImageDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IMAGE_STORE, "readwrite");
+    tx.objectStore(IMAGE_STORE).clear();
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => {
+      const error = tx.error || new Error("Image History साफ़ नहीं हो सकी।");
+      db.close();
+      reject(error);
+    };
+  });
+}
+
+function downloadImage(source, filename) {
+  const link = document.createElement("a");
+  link.href = source;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+function createDownloadButton(source, filename) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Download";
+  button.addEventListener("click", () => downloadImage(source, filename));
+  return button;
+}
+
+function addGeneratedImage(parent, record) {
   const wrapper = document.createElement("div");
   wrapper.className = "msg ai generated-image";
+
   const img = document.createElement("img");
-  img.src = source;
-  img.alt = prompt || "BUGTAN AI generated image";
+  img.src = record.image;
+  img.alt = record.prompt || "BUGTAN AI generated image";
   img.loading = "lazy";
   wrapper.appendChild(img);
+
+  const actions = document.createElement("div");
+  actions.className = "image-actions";
+  actions.appendChild(createDownloadButton(record.image, "bugtan-ai-" + record.id + ".jpg"));
+  wrapper.appendChild(actions);
+
   parent.replaceWith(wrapper);
   chat.scrollTop = chat.scrollHeight;
 }
@@ -136,6 +301,7 @@ function setMode(nextMode) {
   imageMode.classList.toggle("active", isImage);
   chatMode.setAttribute("aria-pressed", String(!isImage));
   imageMode.setAttribute("aria-pressed", String(isImage));
+  imageControls.hidden = !isImage;
   input.maxLength = isImage ? 2048 : 4000;
   input.placeholder = isImage
     ? "किस तरह की तस्वीर बनानी है?"
@@ -145,12 +311,82 @@ function setMode(nextMode) {
     ? "Free plan की daily limit लागू है। Limit खत्म होने पर generation रुक जाएगी; कोई paid image API इस्तेमाल नहीं होगी।"
     : "Chat mode: पिछली बातचीत इस Browser में सेव होती है।";
   statusText.textContent = isImage
-    ? "तस्वीर का विवरण लिखें और 'बनाएं' दबाएँ।"
+    ? "Style चुनें, तस्वीर का विवरण लिखें और 'बनाएं' दबाएँ।"
     : "Chat History इसी Browser में सेव होती है।";
+}
+
+async function renderImageGallery() {
+  imageGallery.innerHTML = "";
+  try {
+    const records = await getImageRecords();
+    if (records.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "empty-gallery";
+      empty.textContent = "अभी कोई तस्वीर सेव नहीं है। Image बनाएं मोड में पहली तस्वीर बनाओ।";
+      imageGallery.appendChild(empty);
+      return;
+    }
+
+    for (const record of records) {
+      const card = document.createElement("article");
+      card.className = "gallery-card";
+
+      const img = document.createElement("img");
+      img.src = record.image;
+      img.alt = record.prompt || "Saved BUGTAN AI image";
+      img.loading = "lazy";
+      card.appendChild(img);
+
+      const prompt = document.createElement("p");
+      prompt.textContent = record.prompt;
+      card.appendChild(prompt);
+
+      const meta = document.createElement("small");
+      const date = new Date(record.createdAt);
+      meta.textContent = record.styleLabel + " • " + date.toLocaleString();
+      card.appendChild(meta);
+
+      const actions = document.createElement("div");
+      actions.className = "image-actions";
+      actions.appendChild(createDownloadButton(record.image, "bugtan-ai-" + record.id + ".jpg"));
+      card.appendChild(actions);
+      imageGallery.appendChild(card);
+    }
+  } catch (error) {
+    const message = document.createElement("p");
+    message.className = "empty-gallery";
+    message.textContent = error.message || "Image History उपलब्ध नहीं है।";
+    imageGallery.appendChild(message);
+  }
 }
 
 chatMode.addEventListener("click", () => setMode("chat"));
 imageMode.addEventListener("click", () => setMode("image"));
+
+historyToggle.addEventListener("click", async () => {
+  imageHistoryPanel.hidden = !imageHistoryPanel.hidden;
+  if (!imageHistoryPanel.hidden) {
+    await renderImageGallery();
+    imageHistoryPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+});
+
+closeImageHistory.addEventListener("click", () => {
+  imageHistoryPanel.hidden = true;
+});
+
+clearImageHistory.addEventListener("click", async () => {
+  const confirmed = window.confirm("क्या तुम इस Browser की सभी सेव की हुई तस्वीरें मिटाना चाहते हो?");
+  if (!confirmed) return;
+
+  try {
+    await removeAllImageRecords();
+    await renderImageGallery();
+    statusText.textContent = "Image History साफ़ कर दी गई।";
+  } catch (error) {
+    statusText.textContent = error.message || "Image History साफ़ नहीं हो सकी।";
+  }
+});
 
 newChat.addEventListener("click", () => {
   if (busy) return;
@@ -158,7 +394,7 @@ newChat.addEventListener("click", () => {
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch (error) {
-    statusText.textContent = "पुरानी History साफ़ नहीं हो सकी।";
+    statusText.textContent = "पुरानी Chat History साफ़ नहीं हो सकी।";
   }
   renderHistory();
 });
@@ -193,8 +429,11 @@ form.addEventListener("submit", async event => {
   newChat.disabled = true;
   chatMode.disabled = true;
   imageMode.disabled = true;
+  historyToggle.disabled = true;
 
   const isImageRequest = mode === "image";
+  const selectedStyle = imageStyle.value;
+  const styleLabel = imageStyle.options[imageStyle.selectedIndex].text;
   const loading = addMessage(
     isImageRequest ? "तस्वीर बनाई जा रही है..." : "सोच रहा हूँ...",
     "ai"
@@ -211,14 +450,35 @@ form.addEventListener("submit", async event => {
       const response = await fetch("/api/image", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: message })
+        body: JSON.stringify({ prompt: message, style: selectedStyle })
       });
       const data = await readJsonResponse(response);
       if (typeof data.image !== "string" || !data.image.startsWith("data:image/")) {
         throw new Error("Image response में तस्वीर नहीं मिली");
       }
-      addGeneratedImage(loading, data.image, message);
-      statusText.textContent = "तस्वीर तैयार है।";
+
+      const record = {
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+        prompt: message,
+        style: selectedStyle,
+        styleLabel,
+        image: data.image,
+        createdAt: Date.now()
+      };
+
+      try {
+        await saveImageRecord(record);
+      } catch (storageError) {
+        statusText.textContent = "तस्वीर बनी है, लेकिन Browser History में सेव नहीं हो सकी।";
+      }
+
+      addGeneratedImage(loading, record);
+      if (imageHistoryPanel && !imageHistoryPanel.hidden) {
+        await renderImageGallery();
+      }
+      if (statusText.textContent !== "तस्वीर बनी है, लेकिन Browser History में सेव नहीं हो सकी।") {
+        statusText.textContent = "तस्वीर तैयार है। Download दबाकर सेव करो; Image History में पिछली 10 तस्वीरें रहेंगी।";
+      }
     } else {
       const response = await fetch("/api/chat", {
         method: "POST",
@@ -250,6 +510,7 @@ form.addEventListener("submit", async event => {
     newChat.disabled = false;
     chatMode.disabled = false;
     imageMode.disabled = false;
+    historyToggle.disabled = false;
     input.focus();
   }
 });
