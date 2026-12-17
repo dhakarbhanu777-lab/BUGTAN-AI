@@ -178,11 +178,26 @@ async function handleImage(request, env) {
     return json({ error: "Image prompt is too long (maximum 2048 characters)." }, 400);
   }
 
+  const stylePrompts = {
+    realistic: "Photorealistic image, natural lighting, realistic textures and details.",
+    anime: "Japanese anime illustration, expressive linework, rich colors, polished anime art.",
+    "3d": "High-quality 3D render, detailed materials, cinematic lighting, polished 3D illustration.",
+    watercolor: "Traditional watercolor painting, soft pigment washes, visible paper texture, artistic brushwork.",
+    cyberpunk: "Cyberpunk futuristic art, atmospheric neon lights, vivid blue and magenta glow, cinematic night mood.",
+    pixel: "Detailed pixel art, crisp pixel clusters, retro game aesthetic, carefully limited color palette.",
+    digital: "High-quality digital illustration, clean composition, detailed professional concept art."
+  };
+
+  const chosenStyle = typeof body.style === "string" && stylePrompts[body.style]
+    ? body.style
+    : "realistic";
+  const styledPrompt = `${prompt}\n\nArt direction: ${stylePrompts[chosenStyle]}`;
+
   try {
     const result = await env.AI.run(
       "@cf/black-forest-labs/flux-1-schnell",
       {
-        prompt,
+        prompt: styledPrompt,
         steps: 4
       }
     );
@@ -192,7 +207,8 @@ async function handleImage(request, env) {
     }
 
     return json({
-      image: `data:image/jpeg;charset=utf-8;base64,${result.image}`
+      image: `data:image/jpeg;charset=utf-8;base64,${result.image}`,
+      style: chosenStyle
     });
   } catch (error) {
     console.error("Workers AI image generation failed:", error?.name || "Error");
