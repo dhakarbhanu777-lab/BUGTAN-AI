@@ -1,16 +1,3 @@
-BUGTAN-AI/
-│
-├── wrangler.jsonc
-├── src/
-│   └── index.js
-├── public/
-│   ├── index.html
-│   └── sitemap.xml
-└── functions/
-    └── api/
-        └── chat.js
-
-
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -21,135 +8,143 @@ function json(data, status = 200) {
   });
 }
 
+function validateMessages(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { error: "Invalid request body" };
+  }
+
+  let messages;
+
+  if (Array.isArray(body.messages)) {
+    if (body.messages.length === 0 || body.messages.length > 20) {
+      return { error: "Send between 1 and 20 messages" };
+    }
+    messages = body.messages;
+  } else if (typeof body.message === "string" && body.message.trim()) {
+    messages = [{ role: "user", content: body.message }];
+  } else {
+    return { error: "Message is required" };
+  }
+
+  const cleaned = [];
+  let totalLength = 0;
+
+  for (const item of messages) {
+    if (
+      !item ||
+      !["user", "assistant"].includes(item.role) ||
+      typeof item.content !== "string" ||
+      !item.content.trim()
+    ) {
+      return { error: "Invalid chat messages" };
+    }
+
+    const content = item.content.trim();
+    const limit = item.role === "user" ? 4000 : 12000;
+
+    if (content.length > limit) {
+      return { error: "A chat message is too long" };
+    }
+
+    totalLength += content.length;
+    cleaned.push({ role: item.role, content });
+  }
+
+  if (totalLength > 40000) {
+    return { error: "Chat history is too large" };
+  }
+
+  return { messages: cleaned };
+}
+
+async function handleChat(request, env) {
+  if (request.method !== "POST") {
+    return json({ error: "Only POST allowed" }, 405);
+  }
+
+  if (!env.OPENROUTER_API_KEY) {
+    return json({ error: "API key not configured" }, 500);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "Request body must be valid JSON" }, 400);
+  }
+
+  const checked = validateMessages(body);
+  if (checked.error) {
+    return json({ error: checked.error }, 400);
+  }
+
+  let providerResponse;
+  try {
+    providerResponse = await fetch(
+      "https://openrouter.ai/api/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${env.OPENROUTER_API_KEY}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          model: "openrouter/free",
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are BUGTAN AI, a helpful and intelligent assistant. Reply in the user's language. Be clear, friendly, and accurate."
+            },
+            ...checked.messages
+          ]
+        }),
+        signal: AbortSignal.timeout(30000)
+      }
+    );
+  } catch (error) {
+    console.error("OpenRouter connection failed:", error?.name || "Error");
+    return json({ error: "AI provider connection failed. Please try again." }, 502);
+  }
+
+  if (!providerResponse.ok) {
+    console.error("OpenRouter returned HTTP", providerResponse.status);
+    return json(
+      {
+        error: "AI provider error",
+        status: providerResponse.status
+      },
+      502
+    );
+  }
+
+  let data;
+  try {
+    data = await providerResponse.json();
+  } catch {
+    return json({ error: "AI provider returned invalid JSON" }, 502);
+  }
+
+  const reply = data?.choices?.[0]?.message?.content;
+  if (typeof reply !== "string" || !reply.trim()) {
+    return json({ error: "No AI response received" }, 502);
+  }
+
+  return json({ reply: reply.trim() });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // AI Chat API
     if (url.pathname === "/api/chat") {
-      if (request.method !== "POST") {
-        return json({ error: "Only POST allowed" }, 405);
-      }
-
-      if (!env.OPENROUTER_API_KEY) {
-        return json({ error: "API key not configured" }, 500);
-      }
-
-      try {
-        const body = await request.json();
-        let messages;
-
-        if (Array.isArray(body.messages)) {
-          if (
-            body.messages.length === 0 ||
-            body.messages.length > 20
-          ) {
-            return json({ error: "Invalid message count" }, 400);
-          }
-
-          messages = [];
-
-          for (const item of body.messages) {
-            if (
-              !item ||
-              !["user", "assistant"].includes(item.role) ||
-              typeof item.content !== "string" ||
-              !item.content.trim()
-            ) {
-              return json({ error: "Invalid messages" }, 400);
-            }
-
-            const limit = item.role === "user" ? 4000 : 12000;
-
-            if (item.content.length > limit) {
-              return json({ error: "Message too long" }, 400);
-            }
-
-            messages.push({
-              role: item.role,
-              content: item.content.trim()
-            });
-          }
-
-        } else if (
-          typeof body.message === "string" &&
-          body.message.trim()
-        ) {
-          if (body.message.length > 4000) {
-            return json({ error: "Message too long" }, 400);
-          }
-
-          messages = [{
-            role: "user",
-            content: body.message.trim()
-          }];
-        } else {
-          return json({ error: "Message is required" }, 400);
-        }
-
-        let response;
-
-        try {
-          response = await fetch(
-            "https://openrouter.ai/api/v1/chat/completions",
-            {
-              method: "POST",
-              headers: {
-                "Authorization": `Bearer ${env.OPENROUTER_API_KEY}`,
-                "Content-Type": "application/json"
-              },
-              body: JSON.stringify({
-                model: "openrouter/free",
-                messages: [
-                  {
-                    role: "system",
-                    content:
-                      "You are BUGTAN AI, a helpful and intelligent assistant. Reply in the user's language. Be clear, friendly and accurate."
-                  },
-                  ...messages
-                ]
-              }),
-              signal: AbortSignal.timeout(30000)
-            }
-          );
-        } catch {
-          return json({ error: "AI provider connection failed" }, 502);
-        }
-
-        if (!response.ok) {
-          return json({
-            error: "AI provider error",
-            status: response.status
-          }, 502);
-        }
-
-        let data;
-
-        try {
-          data = await response.json();
-        } catch {
-          return json({ error: "Invalid AI response" }, 502);
-        }
-
-        const reply = data.choices?.[0]?.message?.content;
-
-        if (typeof reply !== "string" || !reply.trim()) {
-          return json({ error: "No AI response received" }, 502);
-        }
-
-        return json({ reply: reply.trim() });
-
-      } catch (error) {
-        return json({ error: "Invalid request or server error" }, 400);
-      }
+      return handleChat(request, env);
     }
 
-    // Unknown API route
     if (url.pathname.startsWith("/api/")) {
       return json({ error: "API route not found" }, 404);
     }
 
-    // Serve website files
     return env.ASSETS.fetch(request);
   }
 };
