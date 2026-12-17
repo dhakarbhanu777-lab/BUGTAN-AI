@@ -133,12 +133,66 @@ async function handleChat(request, env) {
   return json({ reply: reply.trim() });
 }
 
+async function handleImage(request, env) {
+  if (request.method !== "POST") {
+    return json({ error: "Only POST allowed" }, 405);
+  }
+
+  if (!env.AI) {
+    return json({
+      error: "Cloudflare Workers AI binding is missing. Check wrangler.jsonc and deploy again."
+    }, 503);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "Request body must be valid JSON" }, 400);
+  }
+
+  const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
+  if (!prompt) {
+    return json({ error: "Please describe the image you want to make." }, 400);
+  }
+  if (prompt.length > 2048) {
+    return json({ error: "Image prompt is too long (maximum 2048 characters)." }, 400);
+  }
+
+  try {
+    const result = await env.AI.run(
+      "@cf/black-forest-labs/flux-1-schnell",
+      {
+        prompt,
+        steps: 4
+      }
+    );
+
+    if (!result || typeof result.image !== "string" || !result.image) {
+      return json({ error: "The image model returned no image. Please try another prompt." }, 502);
+    }
+
+    return json({
+      image: `data:image/jpeg;charset=utf-8;base64,${result.image}`
+    });
+  } catch (error) {
+    console.error("Workers AI image generation failed:", error?.name || "Error");
+    return json({
+      error: "Image generation is temporarily unavailable. The free daily AI allowance may be used up; try again after it resets."
+    }, 503);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/chat") {
       return handleChat(request, env);
+    }
+
+    if (url.pathname === "/api/image") {
+      return handleImage(request, env);
     }
 
     if (url.pathname.startsWith("/api/")) {
