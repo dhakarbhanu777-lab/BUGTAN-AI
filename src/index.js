@@ -28,30 +28,77 @@ function validateMessages(body) {
 
   const cleaned = [];
   let totalLength = 0;
+  let imageCount = 0;
 
   for (const item of messages) {
-    if (
-      !item ||
-      !["user", "assistant"].includes(item.role) ||
-      typeof item.content !== "string" ||
-      !item.content.trim()
-    ) {
-      return { error: "Invalid chat messages" };
+    if (!item || !["user", "assistant"].includes(item.role)) {
+      return { error: "Invalid chat message role" };
     }
 
-    const content = item.content.trim();
-    const limit = item.role === "user" ? 4000 : 12000;
+    if (typeof item.content === "string") {
+      const content = item.content.trim();
+      if (!content) return { error: "Message content is required" };
 
-    if (content.length > limit) {
-      return { error: "A chat message is too long" };
+      const limit = item.role === "user" ? 4000 : 12000;
+      if (content.length > limit) {
+        return { error: "A chat message is too long" };
+      }
+
+      totalLength += content.length;
+      cleaned.push({ role: item.role, content });
+      continue;
     }
 
-    totalLength += content.length;
-    cleaned.push({ role: item.role, content });
+    if (item.role !== "user" || !Array.isArray(item.content) || item.content.length < 1 || item.content.length > 2) {
+      return { error: "Invalid multimodal message" };
+    }
+
+    const parts = [];
+    let textSeen = false;
+    let imageSeen = false;
+
+    for (const part of item.content) {
+      if (part?.type === "text" && typeof part.text === "string" && !textSeen) {
+        const text = part.text.trim();
+        if (text.length > 4000) return { error: "Image question is too long" };
+        if (text) {
+          parts.push({ type: "text", text });
+          totalLength += text.length;
+        }
+        textSeen = true;
+        continue;
+      }
+
+      if (part?.type === "image_url" && !imageSeen && part.image_url && typeof part.image_url.url === "string") {
+        const imageUrl = part.image_url.url;
+        const validDataUrl = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(imageUrl);
+        if (!validDataUrl || imageUrl.length > 3000000) {
+          return { error: "Invalid image. Upload a JPG, PNG, or WEBP image up to 2 MB after compression." };
+        }
+
+        imageSeen = true;
+        imageCount += 1;
+        if (imageCount > 1) return { error: "Send one image per message." };
+        totalLength += imageUrl.length;
+        parts.push({
+          type: "image_url",
+          image_url: { url: imageUrl }
+        });
+        continue;
+      }
+
+      return { error: "Unsupported image message format" };
+    }
+
+    if (!imageSeen || parts.length === 0) {
+      return { error: "Image content is missing" };
+    }
+
+    cleaned.push({ role: "user", content: parts });
   }
 
-  if (totalLength > 40000) {
-    return { error: "Chat history is too large" };
+  if (totalLength > 3200000) {
+    return { error: "Chat request is too large. Try a smaller image." };
   }
 
   return { messages: cleaned };
