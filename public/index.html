@@ -47,6 +47,14 @@ main{max-width:900px;margin:auto;padding:15px}
 .image-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
 .image-actions button,.gallery-card button{background:#39205c;padding:8px 11px;font-size:13px}
 form{display:flex;gap:8px}
+#attachImage{background:#39205c;white-space:nowrap}
+#imageFile{display:none}
+#imagePreviewPanel{display:flex;align-items:center;gap:10px;margin:8px 0;padding:9px;background:#160d28;border:1px solid #68409a;border-radius:10px}
+#imagePreviewPanel img{width:66px;height:66px;object-fit:cover;border-radius:7px}
+#imagePreviewPanel span{font-size:12px;color:#d7c6e8;flex:1;overflow-wrap:anywhere}
+#removeImage{background:#542535;padding:8px 10px}
+.user-image{max-width:180px;padding:8px}
+.user-image img{display:block;width:100%;max-height:180px;object-fit:cover;border-radius:8px}
 input{flex:1;min-width:0;padding:15px;border-radius:12px;border:1px solid #68409a;background:#170f25;color:white;font-size:16px}
 input:focus,select:focus{outline:2px solid #914bdb}
 #status{color:#b9a7ca;font-size:12px;padding:8px 12px}
@@ -111,8 +119,15 @@ select{padding:10px 12px;border-radius:9px;border:1px solid #68409a;background:#
  </section>
  <div id="chat" aria-live="polite"></div>
  <div id="status">Chat History इसी Browser में सेव होती है।</div>
+ <div id="imagePreviewPanel" hidden>
+  <img id="imagePreview" alt="Selected image preview">
+  <span id="imageFileName"></span>
+  <button id="removeImage" type="button">Remove</button>
+ </div>
  <form id="form">
-  <input id="prompt" placeholder="अपना सवाल लिखें..." autocomplete="off" maxlength="4000" required>
+  <button id="attachImage" type="button" title="Chat में तस्वीर जोड़ें">📎 Image</button>
+  <input id="imageFile" type="file" accept="image/jpeg,image/png,image/webp">
+  <input id="prompt" placeholder="अपना सवाल लिखें..." autocomplete="off" maxlength="4000">
   <button id="send" type="submit">Send</button>
  </form>
 </main>
@@ -135,6 +150,12 @@ const imageHistoryPanel = document.getElementById("imageHistoryPanel");
 const imageGallery = document.getElementById("imageGallery");
 const clearImageHistory = document.getElementById("clearImageHistory");
 const closeImageHistory = document.getElementById("closeImageHistory");
+const attachImage = document.getElementById("attachImage");
+const imageFile = document.getElementById("imageFile");
+const imagePreviewPanel = document.getElementById("imagePreviewPanel");
+const imagePreview = document.getElementById("imagePreview");
+const imageFileName = document.getElementById("imageFileName");
+const removeImage = document.getElementById("removeImage");
 
 const STORAGE_KEY = "bugtan_ai_history_v1";
 const IMAGE_DB_NAME = "bugtan_ai_image_history";
@@ -144,6 +165,8 @@ const MAX_SAVED_IMAGES = 10;
 let history = [];
 let busy = false;
 let mode = "chat";
+let selectedImageData = null;
+let selectedImagePreviewUrl = null;
 
 function saveHistory() {
   try {
@@ -160,6 +183,76 @@ function addMessage(text, type) {
   chat.appendChild(div);
   chat.scrollTop = chat.scrollHeight;
   return div;
+}
+
+function clearSelectedImage() {
+  selectedImageData = null;
+  if (selectedImagePreviewUrl) {
+    URL.revokeObjectURL(selectedImagePreviewUrl);
+    selectedImagePreviewUrl = null;
+  }
+  imagePreview.removeAttribute("src");
+  imageFileName.textContent = "";
+  imagePreviewPanel.hidden = true;
+  imageFile.value = "";
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Image file पढ़ी नहीं जा सकी।"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function prepareImageForUpload(file) {
+  const allowed = ["image/jpeg", "image/png", "image/webp"];
+  if (!allowed.includes(file.type)) {
+    throw new Error("केवल JPG, PNG या WEBP तस्वीर अपलोड करें।");
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error("मूल तस्वीर 10 MB से छोटी होनी चाहिए।");
+  }
+
+  const bitmap = await createImageBitmap(file);
+  const maxSide = 1280;
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+
+  const context = canvas.getContext("2d");
+  if (!context) {
+    bitmap.close();
+    throw new Error("Image को compress नहीं किया जा सका।");
+  }
+
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+
+  let blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.82));
+  if (!blob) throw new Error("Image compress नहीं हो सकी।");
+
+  if (blob.size > 2 * 1024 * 1024) {
+    blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.65));
+  }
+  if (!blob || blob.size > 2 * 1024 * 1024) {
+    throw new Error("Compressed image 2 MB से बड़ी है। छोटी तस्वीर चुनें।");
+  }
+
+  return await blobToDataUrl(blob);
+}
+
+function addUploadedImageBubble(source) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "msg user user-image";
+  const img = document.createElement("img");
+  img.src = source;
+  img.alt = "तुम्हारी भेजी हुई तस्वीर";
+  wrapper.appendChild(img);
+  chat.appendChild(wrapper);
+  chat.scrollTop = chat.scrollHeight;
 }
 
 function openImageDB() {
@@ -328,6 +421,8 @@ function setMode(nextMode) {
   chatMode.setAttribute("aria-pressed", String(!isImage));
   imageMode.setAttribute("aria-pressed", String(isImage));
   imageControls.hidden = !isImage;
+  attachImage.hidden = isImage;
+  if (isImage) clearSelectedImage();
   input.maxLength = isImage ? 2048 : 4000;
   input.placeholder = isImage
     ? "किस तरह की तस्वीर बनानी है?"
@@ -385,6 +480,35 @@ async function renderImageGallery() {
     imageGallery.appendChild(message);
   }
 }
+
+attachImage.addEventListener("click", () => {
+  if (!busy && mode === "chat") imageFile.click();
+});
+
+imageFile.addEventListener("change", async () => {
+  const file = imageFile.files?.[0];
+  if (!file) return;
+
+  try {
+    statusText.textContent = "Image तैयार की जा रही है...";
+    const dataUrl = await prepareImageForUpload(file);
+    selectedImageData = dataUrl;
+    if (selectedImagePreviewUrl) URL.revokeObjectURL(selectedImagePreviewUrl);
+    selectedImagePreviewUrl = URL.createObjectURL(file);
+    imagePreview.src = selectedImagePreviewUrl;
+    imageFileName.textContent = file.name + " (compressed)";
+    imagePreviewPanel.hidden = false;
+    statusText.textContent = "तस्वीर तैयार है। अब सवाल लिखकर Send दबाओ।";
+  } catch (error) {
+    clearSelectedImage();
+    statusText.textContent = error.message || "Image upload तैयार नहीं हो पाया।";
+  }
+});
+
+removeImage.addEventListener("click", () => {
+  clearSelectedImage();
+  statusText.textContent = "तस्वीर हटाई गई।";
+});
 
 chatMode.addEventListener("click", () => setMode("chat"));
 imageMode.addEventListener("click", () => setMode("image"));
@@ -445,9 +569,13 @@ form.addEventListener("submit", async event => {
   if (busy) return;
 
   const message = input.value.trim();
-  if (!message) return;
+  if (!message && !selectedImageData) return;
 
-  addMessage(message, "user");
+  const promptText = message || "इस तस्वीर में क्या है?";
+  const imageDataForRequest = mode === "chat" ? selectedImageData : null;
+
+  addMessage(promptText, "user");
+  if (imageDataForRequest) addUploadedImageBubble(imageDataForRequest);
   input.value = "";
 
   busy = true;
@@ -466,7 +594,7 @@ form.addEventListener("submit", async event => {
   );
 
   if (!isImageRequest) {
-    history.push({ role: "user", content: message });
+    history.push({ role: "user", content: promptText });
     history = history.slice(-20);
     saveHistory();
   }
@@ -509,7 +637,19 @@ form.addEventListener("submit", async event => {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history })
+        body: JSON.stringify({
+          messages: imageDataForRequest
+            ? history.map((item, index) => index === history.length - 1
+              ? {
+                  role: "user",
+                  content: [
+                    { type: "text", text: promptText },
+                    { type: "image_url", image_url: { url: imageDataForRequest } }
+                  ]
+                }
+              : item)
+            : history
+        })
       });
       const data = await readJsonResponse(response);
 
@@ -537,6 +677,7 @@ form.addEventListener("submit", async event => {
     chatMode.disabled = false;
     imageMode.disabled = false;
     historyToggle.disabled = false;
+    if (imageDataForRequest) clearSelectedImage();
     input.focus();
   }
 });
