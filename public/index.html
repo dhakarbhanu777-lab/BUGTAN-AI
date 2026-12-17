@@ -1,309 +1,180 @@
-
 <!DOCTYPE html>
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
-<meta name="google-site-verification" content="gJQSy-Gl2_59bplwzca0COC1t0p5MRaGZlDQsWNCYS0" />
+<meta name="google-site-verification" content="gJQSy-Gl2_59bplwzca0COC1t0p5MRaGZlDQsWNCYS0">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090611">
 <title>BUGTAN AI - Advanced</title>
-
 <style>
 *{box-sizing:border-box}
-
-body{
- margin:0;
- background:#090611;
- color:white;
- font-family:Arial,sans-serif;
-}
-
-header{
- padding:18px;
- background:#160d28;
- border-bottom:1px solid #39205c;
- display:flex;
- justify-content:space-between;
- align-items:center;
-}
-
+body{margin:0;background:#090611;color:#fff;font-family:Arial,sans-serif}
+header{padding:18px;background:#160d28;border-bottom:1px solid #39205c;display:flex;justify-content:space-between;align-items:center;gap:12px}
 h2{margin:0;color:#bd83ff}
-
-button{
- padding:12px 16px;
- border:0;
- border-radius:10px;
- background:#914bdb;
- color:white;
- font-weight:bold;
- cursor:pointer;
-}
-
-#newChat{
- background:#39205c;
-}
-
-main{
- max-width:800px;
- margin:auto;
- padding:15px;
-}
-
-#chat{
- height:65vh;
- overflow-y:auto;
- padding:12px;
-}
-
-.msg{
- padding:13px 16px;
- margin:12px 0;
- border-radius:14px;
- max-width:85%;
- white-space:pre-wrap;
- overflow-wrap:anywhere;
-}
-
-.user{
- background:#54259a;
- margin-left:auto;
-}
-
-.ai{
- background:#211631;
- margin-right:auto;
-}
-
-.error{color:#ff9999}
-
-form{
- display:flex;
- gap:8px;
-}
-
-input{
- flex:1;
- min-width:0;
- padding:15px;
- border-radius:12px;
- border:1px solid #68409a;
- background:#170f25;
- color:white;
-}
-
-#send:disabled{
- opacity:.5;
- cursor:not-allowed;
-}
-
-@media(max-width:500px){
- header{padding:14px}
- h2{font-size:19px}
- #chat{height:65vh}
- .msg{max-width:95%}
-}
+button{padding:12px 16px;border:0;border-radius:10px;background:#914bdb;color:#fff;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.55;cursor:not-allowed}
+#newChat{background:#39205c}
+main{max-width:800px;margin:auto;padding:15px}
+#chat{height:65vh;min-height:260px;overflow-y:auto;padding:12px}
+.msg{padding:13px 16px;margin:12px 0;border-radius:14px;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.user{background:#54259a;margin-left:auto}
+.ai{background:#211631;margin-right:auto}
+.error{color:#ffaaaa}
+form{display:flex;gap:8px}
+input{flex:1;min-width:0;padding:15px;border-radius:12px;border:1px solid #68409a;background:#170f25;color:white;font-size:16px}
+input:focus{outline:2px solid #914bdb}
+#status{color:#b9a7ca;font-size:12px;padding:8px 12px}
+@media(max-width:500px){header{padding:14px}h2{font-size:19px}#chat{height:65vh}.msg{max-width:95%}button{padding:11px 13px}}
 </style>
 </head>
-
 <body>
-
 <header>
- <h2>✦ BUGTAN AI</h2>
- <button id="newChat">+ New Chat</button>
+  <h2>✦ BUGTAN AI</h2>
+  <button id="newChat" type="button">+ New Chat</button>
 </header>
-
 <main>
-
-<div id="chat"></div>
-
-<form id="form">
- <input
-  id="prompt"
-  placeholder="अपना सवाल लिखें..."
-  autocomplete="off"
-  maxlength="4000"
- >
- <button id="send">Send</button>
-</form>
-
+  <div id="chat" aria-live="polite"></div>
+  <div id="status">Chat History इस Browser में सेव होती है।</div>
+  <form id="form">
+    <input id="prompt" placeholder="अपना सवाल लिखें..." autocomplete="off" maxlength="4000" required>
+    <button id="send" type="submit">Send</button>
+  </form>
 </main>
-
 <script>
+"use strict";
+
 const chat = document.getElementById("chat");
 const form = document.getElementById("form");
 const input = document.getElementById("prompt");
 const send = document.getElementById("send");
 const newChat = document.getElementById("newChat");
+const statusText = document.getElementById("status");
 
 const STORAGE_KEY = "bugtan_ai_history_v1";
-
 let history = [];
 let busy = false;
 
-function saveHistory(){
- try{
-  localStorage.setItem(
-   STORAGE_KEY,
-   JSON.stringify(history.slice(-20))
-  );
- }catch(error){
-  console.error("Memory save failed");
- }
+function saveHistory() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(-20)));
+  } catch (error) {
+    statusText.textContent = "Browser storage उपलब्ध नहीं है; History सेव नहीं हुई।";
+  }
 }
 
-function addMessage(text,type){
- const div = document.createElement("div");
- div.className = "msg " + type;
- div.textContent = text;
- chat.appendChild(div);
- chat.scrollTop = chat.scrollHeight;
- return div;
+function addMessage(text, type) {
+  const div = document.createElement("div");
+  div.className = "msg " + type;
+  div.textContent = text;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
 }
 
-function renderHistory(){
- chat.innerHTML = "";
+function renderHistory() {
+  chat.innerHTML = "";
+  if (history.length === 0) {
+    addMessage("नमस्ते! मैं BUGTAN AI हूँ। मुझसे कुछ भी पूछो!", "ai");
+    return;
+  }
 
- if(history.length === 0){
-  addMessage(
-   "नमस्ते! मैं BUGTAN AI हूँ। मुझसे कुछ भी पूछो!",
-   "ai"
-  );
-  return;
- }
-
- history.forEach(item=>{
-  addMessage(
-   item.content,
-   item.role === "user" ? "user" : "ai"
-  );
- });
+  for (const item of history) {
+    addMessage(item.content, item.role === "user" ? "user" : "ai");
+  }
 }
 
-function loadHistory(){
- try{
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if(!saved)return;
+function loadHistory() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        history = parsed.filter(item =>
+          item &&
+          ["user", "assistant"].includes(item.role) &&
+          typeof item.content === "string"
+        ).slice(-20);
+      }
+    }
+  } catch (error) {
+    history = [];
+  }
+  renderHistory();
+}
 
-  const parsed = JSON.parse(saved);
-
-  if(!Array.isArray(parsed))return;
-
-  history = parsed.filter(item=>
-   item &&
-   ["user","assistant"].includes(item.role) &&
-   typeof item.content === "string"
-  ).slice(-20);
-
- }catch(error){
+newChat.addEventListener("click", () => {
+  if (busy) return;
   history = [];
- }
-
- renderHistory();
-}
-
-newChat.addEventListener("click",()=>{
- if(busy)return;
-
- history = [];
-
- try{
-  localStorage.removeItem(STORAGE_KEY);
- }catch(error){
-  console.error("Memory clear failed");
- }
-
- renderHistory();
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch (error) {
+    statusText.textContent = "पुरानी History साफ़ नहीं हो सकी।";
+  }
+  renderHistory();
 });
 
-form.addEventListener("submit",async(e)=>{
- e.preventDefault();
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (busy) return;
 
- if(busy)return;
+  const message = input.value.trim();
+  if (!message) return;
 
- const message = input.value.trim();
-
- if(!message)return;
-
- history.push({
-  role:"user",
-  content:message
- });
-
- history = history.slice(-20);
-
- addMessage(message,"user");
-
- input.value = "";
- busy = true;
- send.disabled = true;
-
- const loading = addMessage(
-  "Thinking...",
-  "ai"
- );
-
- saveHistory();
-
- try{
-  const res = await fetch("/api/chat",{
-   method:"POST",
-   headers:{
-    "Content-Type":"application/json"
-   },
-   body:JSON.stringify({
-    messages:history
-   })
-  });
-
-  const responseText = await res.text();
-
-let data;
-
-try {
-  data = JSON.parse(responseText);
-} catch {
-  throw new Error(
-    "Server ने खाली या गलत JSON भेजा। HTTP Status: " + res.status
-  );
-}
-
-if (!res.ok) {
-  throw new Error(data.error || "Request failed");
-}
-
-  if(!res.ok){
-   throw new Error(data.error || "Request failed");
-  }
-
-  if(typeof data.reply !== "string"){
-   throw new Error("Invalid AI response");
-  }
-
-  loading.textContent = data.reply;
-
-  history.push({
-   role:"assistant",
-   content:data.reply
-  });
-
+  history.push({ role: "user", content: message });
   history = history.slice(-20);
+  addMessage(message, "user");
+  input.value = "";
 
+  busy = true;
+  send.disabled = true;
+  newChat.disabled = true;
+  const loading = addMessage("सोच रहा हूँ...", "ai");
   saveHistory();
 
- }catch(error){
-  loading.textContent =
-   "अभी जवाब नहीं मिला: " + error.message;
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: history })
+    });
 
-  loading.classList.add("error");
+    const responseText = await response.text();
+    let data;
 
- }finally{
-  busy = false;
-  send.disabled = false;
-  input.focus();
- }
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      throw new Error("Server ने खाली या गलत जवाब दिया (HTTP " + response.status + ")");
+    }
+
+    if (!response.ok) {
+      const detail = data.status ? " (HTTP " + data.status + ")" : "";
+      throw new Error((data.error || "Request failed") + detail);
+    }
+
+    if (typeof data.reply !== "string" || !data.reply.trim()) {
+      throw new Error("AI से खाली जवाब मिला");
+    }
+
+    loading.textContent = data.reply;
+    history.push({ role: "assistant", content: data.reply });
+    history = history.slice(-20);
+    saveHistory();
+    statusText.textContent = "Chat History इसी Browser में सेव है।";
+  } catch (error) {
+    loading.textContent = "अभी जवाब नहीं मिला: " + error.message;
+    loading.classList.add("error");
+    history.pop();
+    saveHistory();
+  } finally {
+    busy = false;
+    send.disabled = false;
+    newChat.disabled = false;
+    input.focus();
+  }
 });
 
 loadHistory();
 </script>
-
 </body>
 </html>
