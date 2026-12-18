@@ -728,6 +728,9 @@ form.addEventListener("submit", async event => {
   }
 });
 
+const startupMode = new URLSearchParams(window.location.search).get("mode");
+if (startupMode === "image") setMode("image");
+
 loadHistory();
 
 if ("serviceWorker" in navigator && location.protocol === "https:") {
