@@ -154,7 +154,7 @@ async function handleChat(request, env) {
                 "REASONING: Carefully check calculations, comparisons, and assumptions before answering. For math, show the key steps briefly. For coding, provide complete, runnable changes, preserve the user's existing setup, and explain where code belongs.",
                 "STYLE: Be natural and respectful. Use clear, simple language. Keep ordinary answers concise; provide detail when asked. Do not claim to be ChatGPT or another model.",
                 "LIMITS: Be transparent about model limits and do not promise perfect accuracy. Keep responses safe and age-appropriate."
-              ].join("\\n")
+              ].join("\n")
             },
             ...checked.messages
           ]
