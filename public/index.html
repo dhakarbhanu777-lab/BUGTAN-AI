@@ -6,6 +6,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#090611">
 <link rel="icon" type="image/svg+xml" href="/bugtan-logo.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/app-icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BUGTAN AI">
 <title>BUGTAN AI | AI Chat &amp; Image Generator</title>
 <meta name="description" content="BUGTAN AI एक AI chat और image generator वेबसाइट है। हिंदी और English में सवाल पूछें, AI से मदद लें और अलग-अलग art styles में तस्वीरें बनाएं।">
 <meta name="robots" content="index,follow,max-image-preview:large">
@@ -34,6 +39,7 @@ h2{margin:0;color:#bd83ff}
 .brand{display:flex;align-items:center;text-decoration:none;flex-shrink:0}
 .brand img{display:block;width:210px;height:58px;object-fit:contain}
 .header-actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.install-btn{background:#185c82;border:1px solid #36bce5}
 button{padding:11px 14px;border:0;border-radius:10px;background:#914bdb;color:#fff;font-weight:bold;cursor:pointer}
 button:disabled{opacity:.55;cursor:not-allowed}
 .mode-btn{background:#302044;border:1px solid #68409a}
@@ -89,6 +95,7 @@ select{padding:10px 12px;border-radius:9px;border:1px solid #68409a;background:#
   <button id="chatMode" class="mode-btn active" type="button" aria-pressed="true">Chat</button>
   <button id="imageMode" class="mode-btn" type="button" aria-pressed="false">Image बनाएं</button>
   <button id="historyToggle" type="button">Image History</button>
+  <button id="installApp" class="install-btn" type="button">📲 Install App</button>
   <button id="newChat" type="button">+ New Chat</button>
  </div>
 </header>
@@ -143,6 +150,7 @@ const input = document.getElementById("prompt");
 const send = document.getElementById("send");
 const newChat = document.getElementById("newChat");
 const statusText = document.getElementById("status");
+const installAppButton = document.getElementById("installApp");
 const imageInfo = document.getElementById("imageInfo");
 const chatMode = document.getElementById("chatMode");
 const imageMode = document.getElementById("imageMode");
@@ -164,6 +172,41 @@ const STORAGE_KEY = "bugtan_ai_history_v1";
 const IMAGE_DB_NAME = "bugtan_ai_image_history";
 const IMAGE_STORE = "images";
 const MAX_SAVED_IMAGES = 10;
+
+let deferredInstallPrompt = null;
+
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  installAppButton.hidden = false;
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  installAppButton.hidden = true;
+  statusText.textContent = "BUGTAN AI app install हो गया है।";
+});
+
+installAppButton.addEventListener("click", async () => {
+  if (deferredInstallPrompt) {
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    await promptEvent.prompt();
+    const choice = await promptEvent.userChoice;
+    if (choice && choice.outcome === "accepted") {
+      installAppButton.hidden = true;
+      statusText.textContent = "BUGTAN AI install किया जा रहा है...";
+    } else {
+      statusText.textContent = "Install रद्द हुआ। बाद में फिर कोशिश कर सकते हो।";
+    }
+    return;
+  }
+
+  const isAppleMobile = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  statusText.textContent = isAppleMobile
+    ? "iPhone/iPad में Share बटन दबाएँ, फिर Add to Home Screen चुनें।"
+    : "Browser के ⋮ menu में Install App या Add to Home screen चुनें।";
+});
 
 let history = [];
 let busy = false;
@@ -686,6 +729,14 @@ form.addEventListener("submit", async event => {
 });
 
 loadHistory();
+
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(error => {
+      console.warn("BUGTAN AI offline shell registration failed:", error);
+    });
+  });
+}
 </script>
 </body>
 </html>

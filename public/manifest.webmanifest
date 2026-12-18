@@ -1,0 +1,55 @@
+{
+  "name": "BUGTAN AI - AI Chat & Image Generator",
+  "short_name": "BUGTAN AI",
+  "description": "हिंदी और English में AI chat और image generation.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#090611",
+  "theme_color": "#090611",
+  "lang": "hi",
+  "icons": [
+    {
+      "src": "/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New AI Chat",
+      "short_name": "Chat",
+      "url": "/?mode=chat",
+      "icons": [
+        {
+          "src": "/app-icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Generate Image",
+      "short_name": "Image",
+      "url": "/?mode=image",
+      "icons": [
+        {
+          "src": "/app-icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}
